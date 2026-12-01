@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f6f3ee">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="memo">
+<title>memo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232b2a28'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='%23f6f3ee' font-family='sans-serif'>¥</text></svg>">
+<style>
+:root{
+  --bg:#f6f3ee; --card:#fff; --ink:#2b2a28; --sub:#8a857c; --line:#ebe6dd;
+  --a:#2f7d75; --a-soft:#e3f0ee; --b:#d0663f; --b-soft:#fbe9e1;
+  --warn:#b5462f; --r:16px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;-webkit-font-smoothing:antialiased;font-size:15px;line-height:1.5}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:520px;margin:0 auto;padding:max(12px,env(safe-area-inset-top)) 16px 120px}
+
+/* 読み込み中のバー */
+#bar{position:fixed;top:0;left:0;right:0;height:3px;overflow:hidden;z-index:50;opacity:0;transition:opacity .2s}
+body.busy #bar{opacity:1}
+#bar::after{content:"";position:absolute;left:-40%;width:40%;height:100%;background:var(--ink);animation:slide 1s infinite ease-in-out}
+@keyframes slide{to{left:100%}}
+
+/* ヘッダー */
+.top{display:flex;align-items:center;justify-content:space-between;margin:4px 0 8px}
+.apptitle{font-weight:700;font-size:17px;letter-spacing:.02em}
+.monthnav{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 14px}
+.monthnav .month{font-size:22px;font-weight:700;min-width:150px;text-align:center}
+.icon{width:40px;height:40px;border-radius:12px;border:0;background:transparent;font-size:22px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.icon:active{background:var(--line)}
+.icon.sm{width:32px;height:32px;font-size:18px;flex:none}
+.todaylink{display:block;margin:-8px auto 12px;border:0;background:none;color:var(--sub);font-size:13px;text-decoration:underline}
+
+/* カード */
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px;box-shadow:0 1px 0 rgba(0,0,0,.03)}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--sub);font-weight:600}
+.card h2 small{font-weight:400}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.lbl{color:var(--sub);font-size:13px}
+.big{font-size:28px;font-weight:700;letter-spacing:.01em}
+.sub{color:var(--sub);font-size:13px}
+
+.bar2{display:flex;height:10px;border-radius:99px;overflow:hidden;margin:12px 0 8px;background:var(--line)}
+.bar2 i{display:block;height:100%}
+.bar2 i.a{background:var(--a)} .bar2 i.b{background:var(--b)}
+.bar2.empty i{background:var(--line)}
+.legend{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--sub);flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:1px;flex:none}
+.dot.a{background:var(--a)} .dot.b{background:var(--b)}
+
+.settle{margin-top:14px;padding:14px;border-radius:12px;background:var(--bg);text-align:center}
+.settle .who{font-size:15px;margin-top:2px}
+.settle .amt{font-size:30px;font-weight:700;margin:2px 0 10px}
+.nm.a{color:var(--a);font-weight:700} .nm.b{color:var(--b);font-weight:700}
+.settle.zero{color:var(--sub);font-size:14px}
+.settle.done{background:var(--a-soft)}
+.settle .note{font-size:12px;color:var(--sub)}
+.warn{color:var(--warn);font-size:13px;margin-top:8px}
+
+.banner button{display:block;width:100%;text-align:left;border:0;border-radius:12px;background:var(--b-soft);color:#8a3a1c;padding:10px 12px;margin-bottom:8px;font-size:13.5px}
+
+/* ボタン */
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:600;font-size:15px}
+.btn.primary{background:var(--ink);color:#fff}
+.btn.ghost{background:var(--bg);color:var(--ink)}
+.btn.danger{background:transparent;color:var(--warn)}
+.btn.wide{display:block;width:100%;margin-top:8px}
+.btn:disabled{opacity:.5}
+.link{border:0;background:none;color:var(--sub);text-decoration:underline;font-size:13px;margin-top:6px}
+
+/* 項目別 */
+.cat{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:10px;font-size:14px;padding:3px 0}
+.cb{height:8px;background:var(--bg);border-radius:99px;overflow:hidden}
+.cb i{display:block;height:100%;background:var(--ink);opacity:.75;border-radius:99px}
+.cv{font-variant-numeric:tabular-nums}
+
+/* 記録一覧 */
+.day{font-size:12px;color:var(--sub);margin:12px 0 2px}
+.day:first-of-type{margin-top:0}
+.item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .main{flex:1;min-width:0}
+.item .t{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .memo{font-weight:400;color:var(--sub)}
+.item .s{display:block;font-size:12px;color:var(--sub)}
+.item .s em{font-style:normal;color:var(--warn)}
+.item .v{font-weight:700;font-variant-numeric:tabular-nums}
+.empty{color:var(--sub);text-align:center;margin:12px 0}
+
+.fab{position:fixed;right:max(20px,calc(50% - 240px));bottom:max(24px,env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.foot{text-align:center;color:var(--sub);font-size:12px;margin-top:18px}
+.foot button{border:0;background:none;color:var(--sub);text-decoration:underline;font-size:12px}
+
+/* 入力シート */
+#modal{display:none}
+#modal.open{display:block}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:21;max-width:520px;margin:0 auto;background:var(--card);border-radius:20px 20px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .18s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.6}}
+.sheet-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.f{display:block;margin:12px 0}
+.f>span{display:block;font-size:12.5px;color:var(--sub);margin-bottom:6px}
+.f input,.fx input,.fx select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;font-size:16px}
+.amount{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.amount span{font-size:22px;color:var(--sub);margin:0}
+.f .amount input{border:0;font-size:28px;font-weight:700;padding:10px 8px;outline:none}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 13px;font-size:14px}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:10px;padding:10px 4px;font-size:14px;font-weight:600;color:var(--sub)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.seg button.on.a{background:var(--a);color:#fff}
+.seg button.on.b{background:var(--b);color:#fff}
+.seg.three button{font-size:12.5px}
+.seg.small{display:inline-flex}
+.seg.small button{padding:6px 14px;flex:none}
+.hint{font-size:12px;color:var(--sub);margin:6px 0 0}
+.actions{display:flex;justify-content:space-between;gap:10px;margin-top:18px}
+.actions .primary{flex:1}
+
+/* 設定 */
+.fx{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+.fx-r{display:flex;gap:8px;align-items:center;margin:6px 0}
+.fx-r>*{flex:1}
+.fx-amt{max-width:130px}
+
+/* ログイン */
+.center{min-height:80vh;display:flex;align-items:center;justify-content:center}
+.login{width:100%;max-width:340px;text-align:center;padding:28px 22px}
+.login .logo{width:56px;height:56px;border-radius:16px;background:var(--ink);color:var(--bg);font-size:28px;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.login input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;text-align:center;margin:14px 0 4px}
+.err{color:var(--warn);font-size:13px;min-height:20px}
+.whoBtn{display:block;width:100%;margin:10px 0;padding:16px;border-radius:14px;border:0;font-size:18px;font-weight:700;color:#fff}
+.whoBtn.a{background:var(--a)} .whoBtn.b{background:var(--b)}
+
+#toast{position:fixed;left:50%;bottom:100px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#toast.err{background:var(--warn)}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="wrap" id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const LS = { key: 'memoapp.key', me: 'memoapp.me' };
+  const S = { key: lsGet(LS.key), me: lsGet(LS.me), month: null, data: null, busy: false, view: 'main', form: null, fixedDraft: null };
+  const app = document.getElementById('app');
+  const modal = document.getElementById('modal');
+  const $ = s => document.querySelector(s);
+
+  /* ---------- 道具 ---------- */
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} }
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const yen = n => '¥' + Math.round(n).toLocaleString('ja-JP');
+  const clone = x => JSON.parse(JSON.stringify(x));
+  const pad = n => String(n).padStart(2, '0');
+  function todayStr() { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function shiftMonth(m, k) {
+    let [y, mo] = m.split('-').map(Number); mo += k;
+    while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; }
+    return y + '-' + pad(mo);
+  }
+  function monthLabel(m) { const [y, mo] = m.split('-'); return y + '年' + Number(mo) + '月'; }
+  function dayLabel(s) {
+    const [y, m, d] = s.split('-').map(Number);
+    const w = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+    return m + '/' + d + '（' + w + '）';
+  }
+  function toInt(s) {
+    const t = String(s == null ? '' : s).replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^\d]/g, '');
+    return t ? parseInt(t, 10) : 0;
+  }
+  function toast(msg, err) {
+    const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 2800);
+  }
+  function setBusy(b) { document.body.classList.toggle('busy', b); }
+  function hasConfig() { return typeof API_URL === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL.trim()); }
+
+  /** 精算額の計算（サーバー側と同じ）。a が払った額 − a が負担する額 */
+  function calc(list) {
+    const paid = { a: 0, b: 0 }, byCat = {};
+    let total = 0, shareA = 0;
+    list.forEach(e => {
+      if (e.payer !== 'a' && e.payer !== 'b') return;
+      total += e.amount; paid[e.payer] += e.amount;
+      if (e.split === 'half') shareA += e.amount / 2; else if (e.split === 'a') shareA += e.amount;
+      byCat[e.cat] = (byCat[e.cat] || 0) + e.amount;
+    });
+    const diff = paid.a - shareA;
+    return { total, paid, byCat, amount: Math.round(Math.abs(diff)), from: diff > 0 ? 'b' : 'a', to: diff > 0 ? 'a' : 'b' };
+  }
+
+  /* ---------- 通信 ---------- */
+  async function api(action, extra) {
+    const body = Object.assign({ key: S.key, action, month: S.month, by: S.me }, extra || {});
+    let res;
+    try {
+      res = await fetch(API_URL.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+    } catch (e) { throw new Error('通信できませんでした。電波を確認してください'); }
+    let j;
+    try { j = await res.json(); } catch (e) { throw new Error('返事が読めませんでした（Apps Scriptの公開設定を確認してください）'); }
+    if (!j.ok) throw new Error(j.error || 'エラーが起きました');
+    return j.data;
+  }
+
+  async function load() {
+    if (S.busy) return;
+    S.busy = true; setBusy(true);
+    try {
+      S.data = await api('load');
+      S.month = S.data.month;
+      lsSet(LS.key, S.key);
+      if (!S.me || !S.data.names[S.me]) return renderWho();
+      render();
+    } catch (e) { fail(e); }
+    finally { S.busy = false; setBusy(false); }
+  }
+
+  async function act(action, extra, msg) {
+    if (S.busy) return false;
+    S.busy = true; setBusy(true);
+    try {
+      S.data = await api(action, extra);
+      S.month = S.data.month;
+      if (S.view === 'settings') S.fixedDraft = clone(S.data.fixed);
+      render();
+      if (msg) toast(msg);
+      return true;
+    } catch (e) { fail(e); return false; }
+    finally { S.busy = false; setBusy(false); }
+  }
+
+  function fail(e) {
+    if (e.message === 'aikotoba') {
+      const had = !!S.data;
+      S.key = null; S.data = null; lsSet(LS.key, null); closeModal();
+      return renderLogin(had ? '合言葉が変わったようです。もう一度入れてください' : '合言葉が違います');
+    }
+    if (!S.data) return renderRetry(e.message);
+    toast(e.message, true);
+  }
+
+  /* ---------- 画面 ---------- */
+  function renderConfig() {
+    app.innerHTML = `<div class="center"><div class="card login"><div class="logo">¥</div>
+      <b>設定がまだです</b><p class="sub">config.js に Apps Script のURL（https://script.google.com/macros/s/…/exec）を貼ってください。</p></div></div>`;
+  }
+
+  function renderLogin(msg) {
+    app.innerHTML = `<div class="center"><form class="card login" onsubmit="return A.login(event)">
+      <div class="logo">¥</div><b>合言葉を入れてください</b>
+      <input id="key" type="password" autocomplete="current-password" placeholder="合言葉">
+      <div class="err">${esc(msg || '')}</div>
+      <button class="btn primary wide" type="submit">開く</button></form></div>`;
+    setTimeout(() => { const k = $('#key'); if (k) k.focus(); }, 50);
+  }
+
+  function renderRetry(msg) {
+    app.innerHTML = `<div class="center"><div class="card login"><div class="logo">¥</div>
+      <p class="err">${esc(msg)}</p><button class="btn primary wide" onclick="A.retry()">もう一度読み込む</button></div></div>`;
+  }
+
+  function renderWho() {
+    const N = S.data.names;
+    app.innerHTML = `<div class="center"><div class="card login"><b>この端末を使うのはどちら？</b>
+      <p class="sub">記録するとき「払った人」の最初の選択になります。あとで設定から変えられます。</p>
+      <button class="whoBtn a" onclick="A.setMe('a')">${esc(N.a)}</button>
+      <button class="whoBtn b" onclick="A.setMe('b')">${esc(N.b)}</button></div></div>`;
+  }
+
+  function render() {
+    if (!S.data) return;
+    if (S.view === 'settings') return renderSettings();
+    const d = S.data, N = d.names, c = calc(d.expenses), isCur = S.month === d.cur;
+    let h = '';
+
+    h += `<header class="top"><span class="apptitle">${esc(d.title)}</span>
+      <button class="icon" onclick="A.settings()" aria-label="設定">⚙︎</button></header>
+      <div class="monthnav"><button class="icon" onclick="A.go(-1)" aria-label="前の月">‹</button>
+      <span class="month">${monthLabel(S.month)}</span>
+      <button class="icon" onclick="A.go(1)" aria-label="次の月">›</button></div>`;
+    if (!isCur) h += `<button class="todaylink" onclick="A.jump('${d.cur}')">今月に戻る</button>`;
+
+    const pend = (d.pending || []).filter(p => p.month !== S.month);
+    if (pend.length) {
+      h += `<div class="banner">` + pend.map(p =>
+        `<button onclick="A.jump('${p.month}')">${monthLabel(p.month)}がまだ精算されていません：${esc(N[p.from])} → ${esc(N[p.to])} ${yen(p.amount)} ›</button>`).join('') + `</div>`;
+    }
+
+    const ra = c.total ? c.paid.a / c.total * 100 : 50;
+    h += `<section class="card">
+      <div class="row"><span class="lbl">この月の合計</span><span class="big">${yen(c.total)}</span></div>
+      <div class="row sub"><span>ひとりあたり</span><span>${yen(c.total / 2)}</span></div>
+      <div class="bar2 ${c.total ? '' : 'empty'}"><i class="a" style="width:${ra}%"></i><i class="b" style="width:${100 - ra}%"></i></div>
+      <div class="legend"><span><b class="dot a"></b>${esc(N.a)}が払った ${yen(c.paid.a)}</span><span><b class="dot b"></b>${esc(N.b)}が払った ${yen(c.paid.b)}</span></div>
+      ${settleBox(c, d, N, isCur)}
+    </section>`;
+
+    if (!d.applied && d.fixed.length && S.month <= d.cur) {
+      h += `<button class="btn ghost wide" style="margin:0 0 12px;background:#fff" onclick="A.applyFixed()">この月に固定費（${d.fixed.length}件）を入れる</button>`;
+    }
+
+    const cats = Object.entries(c.byCat).sort((x, y) => y[1] - x[1]);
+    if (cats.length) {
+      const max = cats[0][1];
+      h += `<section class="card"><h2>項目別</h2>` + cats.map(([k, v]) =>
+        `<div class="cat"><span>${esc(k)}</span><span class="cb"><i style="width:${v / max * 100}%"></i></span><span class="cv">${yen(v)}</span></div>`).join('') + `</section>`;
+    }
+
+    h += `<section class="card"><h2>記録 <small>${d.expenses.length}件</small></h2>`;
+    if (!d.expenses.length) h += `<p class="empty">右下の「＋」から追加できます</p>`;
+    let last = '';
+    d.expenses.forEach((e, i) => {
+      if (e.date !== last) { last = e.date; h += `<div class="day">${dayLabel(e.date)}</div>`; }
+      const tags = [];
+      if (e.split !== 'half') tags.push(`<em>${esc(N[e.split])}の分だけ</em>`);
+      if (e.fixed) tags.push('固定費');
+      h += `<button class="item" onclick="A.edit(${i})"><span class="dot ${e.payer}"></span>
+        <span class="main"><span class="t">${esc(e.cat)}${e.memo ? ` <span class="memo">${esc(e.memo)}</span>` : ''}</span>
+        <span class="s">${esc(N[e.payer] || '?')}が払った${tags.length ? ' ・ ' + tags.join(' ・ ') : ''}</span></span>
+        <span class="v">${yen(e.amount)}</span></button>`;
+    });
+    h += `</section>`;
+    h += `<p class="foot">この端末：${esc(N[S.me])} ・ <button onclick="A.load()">最新にする</button></p>`;
+    h += `<button class="fab" onclick="A.add()" aria-label="記録を追加">＋</button>`;
+    app.innerHTML = h;
+  }
+
+  function settleBox(c, d, N, isCur) {
+    const s = d.settle;
+    if (s) {
+      const changed = s.amount !== c.amount || (c.amount > 0 && s.from !== c.from);
+      return `<div class="settle done"><div><b>✓ 精算済み</b>${s.amount ? `（${esc(N[s.from] || '')} → ${esc(N[s.to] || '')} ${yen(s.amount)}）` : ''}</div>
+        <div class="note">${esc(s.at)}</div>
+        ${changed ? `<div class="warn">精算したあとに記録が変わっています。今の計算だと ${c.amount ? `${esc(N[c.from])} → ${esc(N[c.to])} ${yen(c.amount)}` : '精算なし'} です。</div>` : ''}
+        <button class="link" onclick="A.unsettle()">精算済みを取り消す</button></div>`;
+    }
+    if (c.amount === 0) {
+      return `<div class="settle zero">${d.expenses.length ? 'ちょうど半分ずつ。精算はありません' : 'まだ記録がありません'}</div>`;
+    }
+    return `<div class="settle"><div class="lbl">${isCur ? '今の時点での精算' : '精算'}</div>
+      <div class="who"><span class="nm ${c.from}">${esc(N[c.from])}</span> が <span class="nm ${c.to}">${esc(N[c.to])}</span> に渡す</div>
+      <div class="amt">${yen(c.amount)}</div>
+      <button class="btn primary" onclick="A.settle()">渡したら「精算済み」にする</button></div>`;
+  }
+
+  function renderEditor() {
+    const f = S.form, d = S.data, N = d.names;
+    const splits = [['half', '半分ずつ'], ['a', N.a + 'の分だけ'], ['b', N.b + 'の分だけ']];
+    modal.innerHTML = `<div class="sheet-bg" onclick="A.close()"></div>
+      <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet-h"><b>${f.id ? '記録を直す' : '記録を追加'}</b><button class="icon" onclick="A.close()" aria-label="閉じる">×</button></div>
+        <label class="f"><span>金額</span><div class="amount"><span>¥</span>
+          <input id="f-amount" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(f.amount)}" oninput="A.set('amount',this.value)"></div></label>
+        <div class="f"><span>項目</span><div class="chips">${d.categories.map((k, i) =>
+          `<button class="chip ${f.cat === k ? 'on' : ''}" onclick="A.cat(${i})">${esc(k)}</button>`).join('')}</div></div>
+        <label class="f"><span>メモ（なくてもOK）</span><input value="${esc(f.memo)}" maxlength="100" placeholder="例：トイレットペーパー" oninput="A.set('memo',this.value)"></label>
+        <label class="f"><span>日付</span><input type="date" value="${esc(f.date)}" onchange="A.set('date',this.value)"></label>
+        <div class="f"><span>払った人</span><div class="seg">${['a', 'b'].map(k =>
+          `<button class="${f.payer === k ? 'on ' + k : ''}" onclick="A.setR('payer','${k}')">${esc(N[k])}</button>`).join('')}</div></div>
+        <div class="f"><span>分け方</span><div class="seg three">${splits.map(([k, l]) =>
+          `<button class="${f.split === k ? 'on' : ''}" onclick="A.setR('split','${k}')">${esc(l)}</button>`).join('')}</div>
+          <p class="hint">「〇〇の分だけ」は、相手の物を立て替えたときなどに使います（全額その人の負担になります）。</p></div>
+        <div class="actions">${f.id ? `<button class="btn danger" onclick="A.del()">削除</button>` : ''}
+          <button class="btn primary" onclick="A.save()">保存</button></div>
+      </div>`;
+    modal.classList.add('open');
+  }
+  function closeModal() { modal.classList.remove('open'); modal.innerHTML = ''; }
+
+  function catOpts(cur) {
+    const list = S.data.categories.slice();
+    if (cur && !list.includes(cur)) list.push(cur);
+    return list.map(k => `<option ${k === cur ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  }
+
+  function renderSettings() {
+    const d = S.data, N = d.names, fx = S.fixedDraft;
+    const splits = [['half', '半分ずつ'], ['a', N.a + 'の分だけ'], ['b', N.b + 'の分だけ']];
+    let h = `<header class="top"><button class="icon" onclick="A.back()" aria-label="戻る">‹</button>
+      <span class="apptitle">設定</span><span class="icon"></span></header>`;
+
+    h += `<section class="card"><h2>毎月の固定費</h2>
+      <p class="hint" style="margin-bottom:6px">家賃やネット代など、毎月同じ金額のもの。登録すると、毎月その月にはじめて開いたときに自動で記録に入ります。光熱費のように毎月金額が変わるものは、ふつうに記録してください。</p>`;
+    if (!fx.length) h += `<p class="empty">まだありません</p>`;
+    fx.forEach((f, i) => {
+      h += `<div class="fx">
+        <div class="fx-r"><select onchange="A.fx(${i},'cat',this.value)">${catOpts(f.cat)}</select>
+          <input class="fx-amt" inputmode="numeric" placeholder="金額" value="${esc(f.amount || '')}" oninput="A.fx(${i},'amount',this.value)">
+          <button class="icon sm" onclick="A.fxDel(${i})" aria-label="消す">×</button></div>
+        <div class="fx-r"><input placeholder="メモ（なくてもOK）" value="${esc(f.memo || '')}" oninput="A.fx(${i},'memo',this.value)"></div>
+        <div class="fx-r"><select onchange="A.fx(${i},'payer',this.value)">${['a', 'b'].map(k =>
+          `<option value="${k}" ${f.payer === k ? 'selected' : ''}>${esc(N[k])}が払う</option>`).join('')}</select>
+          <select onchange="A.fx(${i},'split',this.value)">${splits.map(([k, l]) =>
+          `<option value="${k}" ${f.split === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div></div>`;
+    });
+    h += `<button class="btn ghost wide" onclick="A.fxAdd()">＋ 固定費を追加</button>
+      <button class="btn primary wide" onclick="A.fxSave()">固定費を保存</button></section>`;
+
+    h += `<section class="card"><h2>この端末</h2>
+      <div class="row" style="align-items:center"><span>使っている人</span><span class="seg small">${['a', 'b'].map(k =>
+        `<button class="${S.me === k ? 'on ' + k : ''}" onclick="A.setMe('${k}')">${esc(N[k])}</button>`).join('')}</span></div>
+      <button class="btn ghost wide" style="margin-top:14px" onclick="A.logout()">合言葉を消す（ログアウト）</button></section>
+      <p class="foot">データはGoogleスプレッドシートに保存されています。</p>`;
+    app.innerHTML = h;
+  }
+
+  /* ---------- 操作 ---------- */
+  window.A = {
+    load,
+    retry: load,
+    login(ev) {
+      ev.preventDefault();
+      const v = $('#key').value.trim();
+      if (!v) return false;
+      S.key = v; load();
+      return false;
+    },
+    setMe(k) { S.me = k; lsSet(LS.me, k); render(); },
+    go(k) { S.month = shiftMonth(S.month, k); load(); },
+    jump(m) { S.month = m; load(); },
+    add() {
+      const d = S.data;
+      S.form = {
+        id: null, date: S.month === d.cur ? todayStr() : S.month + '-01',
+        cat: d.categories.includes('日用品') ? '日用品' : d.categories[0],
+        memo: '', amount: '', payer: S.me, split: 'half'
+      };
+      renderEditor();
+      setTimeout(() => { const x = $('#f-amount'); if (x) x.focus(); }, 80);
+    },
+    edit(i) {
+      const e = S.data.expenses[i]; if (!e) return;
+      S.form = { id: e.id, date: e.date, cat: e.cat, memo: e.memo, amount: String(e.amount), payer: e.payer || S.me, split: e.split };
+      renderEditor();
+    },
+    set(k, v) { S.form[k] = v; },
+    setR(k, v) { S.form[k] = v; renderEditor(); },
+    cat(i) { S.form.cat = S.data.categories[i]; renderEditor(); },
+    close: closeModal,
+    async save() {
+      const f = S.form, amount = toInt(f.amount);
+      if (!amount) return toast('金額を入れてください', true);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return toast('日付を入れてください', true);
+      const item = { id: f.id, date: f.date, cat: f.cat, memo: (f.memo || '').trim(), amount, payer: f.payer, split: f.split };
+      const other = f.date.slice(0, 7) !== S.month;
+      const ok = await act(f.id ? 'update' : 'add', { item }, other ? monthLabel(f.date.slice(0, 7)) + 'に保存しました' : (f.id ? '直しました' : '追加しました'));
+      if (ok) closeModal();
+    },
+    async del() {
+      if (!confirm('この記録を削除しますか？')) return;
+      const ok = await act('delete', { id: S.form.id }, '削除しました');
+      if (ok) closeModal();
+    },
+    settle() {
+      const c = calc(S.data.expenses), N = S.data.names;
+      if (confirm(`${N[c.from]} → ${N[c.to]} ${yen(c.amount)} を渡しましたか？\n「精算済み」にします。`)) act('settle', {}, '精算済みにしました');
+    },
+    unsettle() { if (confirm('「精算済み」を取り消しますか？')) act('unsettle', {}, '取り消しました'); },
+    applyFixed() { act('applyFixed', {}, '固定費を入れました'); },
+    settings() { S.view = 'settings'; S.fixedDraft = clone(S.data.fixed); render(); window.scrollTo(0, 0); },
+    back() { S.view = 'main'; render(); },
+    fx(i, k, v) { S.fixedDraft[i][k] = v; },
+    fxAdd() { S.fixedDraft.push({ id: '', cat: S.data.categories[0], memo: '', amount: '', payer: S.me, split: 'half' }); render(); },
+    fxDel(i) { S.fixedDraft.splice(i, 1); render(); },
+    async fxSave() {
+      const list = [];
+      for (const f of S.fixedDraft) {
+        const amount = toInt(f.amount);
+        if (!amount) return toast('固定費の金額を入れてください', true);
+        list.push({ id: f.id, cat: f.cat, memo: (f.memo || '').trim(), amount, payer: f.payer, split: f.split });
+      }
+      await act('saveFixed', { list }, '固定費を保存しました');
+    },
+    logout() {
+      if (!confirm('この端末から合言葉を消しますか？')) return;
+      S.key = null; S.data = null; S.view = 'main'; lsSet(LS.key, null);
+      renderLogin();
+    }
+  };
+
+  // アプリに戻ってきたとき、相手の入力を読み込み直す
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && S.data && S.key && S.view === 'main' && !modal.classList.contains('open')) load();
+  });
+
+  /* ---------- 起動 ---------- */
+  if (!hasConfig()) renderConfig();
+  else if (!S.key) renderLogin();
+  else load();
+})();
+</script>
+</body>
+</html>
