@@ -141,6 +141,9 @@ body.busy #bar{opacity:1}
 .whoBtn{display:block;width:100%;margin:10px 0;padding:16px;border-radius:14px;border:0;font-size:18px;font-weight:700;color:#fff}
 .whoBtn.a{background:var(--a)} .whoBtn.b{background:var(--b)}
 
+#status{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 18px;border-radius:99px;font-size:13.5px;z-index:61;opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
+#status.show{opacity:1}
+body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn{opacity:.55;pointer-events:none}
 #toast{position:fixed;left:50%;bottom:100px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #toast.err{background:var(--warn)}
@@ -151,6 +154,7 @@ body.busy #bar{opacity:1}
 <div class="wrap" id="app"></div>
 <div id="modal"></div>
 <div id="toast"></div>
+<div id="status"></div>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -189,7 +193,17 @@ body.busy #bar{opacity:1}
     const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
     clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 2800);
   }
-  function setBusy(b) { document.body.classList.toggle('busy', b); }
+  /** 通信中の表示。label を出し、ボタンを押せなくする（読み込みは0.3秒以上かかったときだけ表示） */
+  function setBusy(b, label, delay) {
+    document.body.classList.toggle('busy', b);
+    const s = $('#status');
+    clearTimeout(setBusy.t);
+    if (b) {
+      s.textContent = label || '読み込み中…';
+      setBusy.t = setTimeout(() => s.classList.add('show'), delay == null ? 300 : delay);
+    } else s.classList.remove('show');
+  }
+  function btnText(sel, text) { const b = document.querySelector(sel); if (b) b.textContent = text; }
   function hasConfig() { return typeof API_URL === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL.trim()); }
 
   /** 精算額の計算（サーバー側と同じ）。a が払った額 − a が負担する額 */
@@ -232,9 +246,9 @@ body.busy #bar{opacity:1}
     finally { S.busy = false; setBusy(false); }
   }
 
-  async function act(action, extra, msg) {
+  async function act(action, extra, msg, label) {
     if (S.busy) return false;
-    S.busy = true; setBusy(true);
+    S.busy = true; setBusy(true, label || '保存中…', 0);
     try {
       S.data = await api(action, extra);
       S.month = S.data.month;
@@ -433,7 +447,12 @@ body.busy #bar{opacity:1}
       return false;
     },
     setMe(k) { S.me = k; lsSet(LS.me, k); render(); },
-    go(k) { S.month = shiftMonth(S.month, k); load(); },
+    go(k) {
+      if (S.busy) return;
+      S.month = shiftMonth(S.month, k);
+      const m = document.querySelector('.monthnav .month'); if (m) m.textContent = monthLabel(S.month);
+      load();
+    },
     jump(m) { S.month = m; load(); },
     add() {
       const d = S.data;
@@ -460,13 +479,16 @@ body.busy #bar{opacity:1}
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return toast('日付を入れてください', true);
       const item = { id: f.id, date: f.date, cat: f.cat, memo: (f.memo || '').trim(), amount, payer: f.payer, split: f.split };
       const other = f.date.slice(0, 7) !== S.month;
+      if (S.busy) return;
+      btnText('.sheet .btn.primary', '保存中…');
       const ok = await act(f.id ? 'update' : 'add', { item }, other ? monthLabel(f.date.slice(0, 7)) + 'に保存しました' : (f.id ? '直しました' : '追加しました'));
-      if (ok) closeModal();
+      if (ok) closeModal(); else if (S.data && S.form) renderEditor();
     },
     async del() {
-      if (!confirm('この記録を削除しますか？')) return;
-      const ok = await act('delete', { id: S.form.id }, '削除しました');
-      if (ok) closeModal();
+      if (S.busy || !confirm('この記録を削除しますか？')) return;
+      btnText('.sheet .btn.danger', '削除中…');
+      const ok = await act('delete', { id: S.form.id }, '削除しました', '削除中…');
+      if (ok) closeModal(); else if (S.data && S.form) renderEditor();
     },
     settle() {
       const c = calc(S.data.expenses), N = S.data.names;
@@ -486,7 +508,10 @@ body.busy #bar{opacity:1}
         if (!amount) return toast('固定費の金額を入れてください', true);
         list.push({ id: f.id, cat: f.cat, memo: (f.memo || '').trim(), amount, payer: f.payer, split: f.split });
       }
-      await act('saveFixed', { list }, '固定費を保存しました');
+      if (S.busy) return;
+      btnText('.card .btn.primary', '保存中…');
+      const ok = await act('saveFixed', { list }, '固定費を保存しました');
+      if (!ok && S.data) render();
     },
     logout() {
       if (!confirm('この端末から合言葉を消しますか？')) return;
