@@ -276,12 +276,24 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     return j.data !== undefined ? j.data : j;
   }
 
+  /** 受け取った全部の月のデータから、今見ている月の分を取り出す（通信なし） */
+  function deriveMonth() {
+    const d = S.data;
+    if (!d) return;
+    if (!S.month) S.month = d.month;
+    if (!d.all) return; // 古いサーバーのときは、サーバーが返した月の分をそのまま使う
+    d.month = S.month;
+    d.expenses = d.all.filter(e => e.date.slice(0, 7) === S.month);
+    d.settle = (d.settles || []).find(x => x.month === S.month) || null;
+    d.applied = (d.appliedMonths || []).includes(S.month);
+  }
+  function receive(data) { S.data = data; deriveMonth(); }
+
   async function load() {
     if (S.busy) return;
     S.busy = true; setBusy(true);
     try {
-      S.data = await api('load');
-      S.month = S.data.month;
+      receive(await api('load'));
       lsSet(LS.key, S.key);
       if (!S.me || !S.data.names[S.me]) return renderWho();
       render();
@@ -293,8 +305,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     if (S.busy) return false;
     S.busy = true; setBusy(true, label || '保存中…', 0);
     try {
-      S.data = await api(action, extra);
-      S.month = S.data.month;
+      receive(await api(action, extra));
       if (S.view === 'settings') { S.fixedDraft = clone(S.data.fixed); S.budgetDraft = clone(S.data.budget || {}); }
       render();
       if (msg) toast(msg);
@@ -449,7 +460,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     render();
     api(action, extra).then(d => {
       if (seq !== S.shopSeq || S.busy) return;
-      S.data = d; S.month = d.month; render();
+      receive(d); render();
     }).catch(e => { fail(e); if (S.key) load(); });
   }
 
@@ -662,12 +673,15 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     },
     setMe(k) { S.me = k; lsSet(LS.me, k); render(); },
     go(k) {
-      if (S.busy) return;
       S.month = shiftMonth(S.month, k);
-      const m = document.querySelector('.monthnav .month'); if (m) m.textContent = monthLabel(S.month);
-      load();
+      if (!S.data.all) return load(); // 古いサーバーのとき
+      deriveMonth(); render();
     },
-    jump(m) { S.month = m; load(); },
+    jump(m) {
+      S.month = m;
+      if (!S.data.all) return load();
+      deriveMonth(); render(); window.scrollTo(0, 0);
+    },
     add() {
       const d = S.data;
       S.form = {
@@ -794,7 +808,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       const ok = await act('addMany', { items }, sel.length + '件追加しました', '追加中…');
       if (!ok) { if (S.data) render(); return; }
       S.view = 'main'; S.imp = null; S.tab = 'kakei';
-      if (months[months.length - 1] !== S.month) { S.month = months[months.length - 1]; load(); } else render();
+      S.month = months[months.length - 1]; deriveMonth(); render();
     },
     logout() {
       if (!confirm('この端末から合言葉を消しますか？')) return;
