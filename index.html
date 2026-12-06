@@ -410,9 +410,8 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     const plans = (d.plans || []).map((p, i) => [p, i]).filter(([p]) => p.left > 0);
     if (plans.length) {
       h += `<section class="card"><h2>分割中</h2>` + plans.map(([p, i]) => {
-        const sp = p.split === 'half' ? '半分ずつ' : esc(N[p.split]) + 'の分だけ';
         return `<div class="plan"><div class="row"><b>${esc(p.name)}</b><span class="cv">${yen(p.amount)}</span></div>
-          <div class="sub">${esc(N[p.payer] || '?')}が払った ・ ${sp} ・ ${p.count}回（${monthLabel(p.start)}〜${monthLabel(p.last)}）</div>
+          <div class="sub">${esc(N[p.payer] || '?')}が払った ・ ${esc(N[p.other] || '?')}の分 ${yen(p.otherTotal)} を${p.count}回で（${monthLabel(p.start)}〜${monthLabel(p.last)}）</div>
           <div class="sub">今月までに${p.done}回 ・ 残り <b>${p.left}回 ${yen(p.leftAmount)}</b></div>
           <div class="plan-btns"><button class="btn ghost" onclick="A.payoff(${i})">残りをまとめて精算</button>
           <button class="link" onclick="A.planDel(${i})">分割をやめる</button></div></div>`;
@@ -618,18 +617,25 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
   }
 
   const PLAN_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 20, 24, 30, 36];
-  /** 分割の内わけ（入力中に表示） */
+  /** 分割の内わけ（入力中に表示）：払った人の分はその月に、相手の分だけを分ける */
+  function planCalc() {
+    const f = S.form, n = Number(f.count), a = toInt(f.amount), other = f.payer === 'a' ? 'b' : 'a';
+    if (f.split === f.payer) return { err: '払った人の分だけの買い物は、分割できません。分け方を変えてください。' };
+    if (!a) return { err: '金額を入れると、毎月の金額が出ます。' };
+    const otherShare = f.split === other ? a : Math.floor(a / 2), payerShare = a - otherShare;
+    if (otherShare < n) return { err: '分ける金額が回数より小さいです。' };
+    const base = Math.floor(otherShare / n), first = otherShare - base * (n - 1);
+    return { n, other, otherShare, payerShare, base, first };
+  }
   function planPreview() {
-    const f = S.form, N = S.data.names, n = Number(f.count), a = toInt(f.amount);
-    if (!a) return '金額を入れると、毎月の金額が出ます。';
-    if (a < n) return '金額が回数より小さいです。';
-    const base = Math.floor(a / n), first = a - base * (n - 1);
+    const f = S.form, N = S.data.names, c = planCalc();
+    if (c.err) return c.err;
     const start = /^\d{4}-\d{2}/.test(f.date) ? f.date.slice(0, 7) : S.month;
-    const other = f.payer === 'a' ? 'b' : 'a';
-    let line = first === base ? `毎月 ${yen(base)} × ${n}回` : `1回目 ${yen(first)}、2回目から ${yen(base)} × ${n - 1}回`;
-    line += `（${monthLabel(start)}〜${monthLabel(shiftMonth(start, n - 1))}）`;
-    if (f.split === 'half') line += `<br>${esc(N[other])}が毎月 約${yen(base / 2)} を${esc(N[f.payer])}に払う形になります。`;
-    else if (f.split === other) line += `<br>${esc(N[other])}が毎月 ${yen(base)} を${esc(N[f.payer])}に払う形になります。`;
+    let line = '';
+    if (c.payerShare) line += `${esc(N[f.payer])}の分 ${yen(c.payerShare)} は、${monthLabel(start)}にまとめて入ります。<br>`;
+    line += `${esc(N[c.other])}の分 ${yen(c.otherShare)} を${c.n}回に分けて、${esc(N[c.other])}が${esc(N[f.payer])}に払います：<br>`;
+    line += c.first === c.base ? `毎月 ${yen(c.base)} × ${c.n}回` : `1回目 ${yen(c.first)}、2回目から ${yen(c.base)} × ${c.n - 1}回`;
+    line += `（${monthLabel(start)}〜${monthLabel(shiftMonth(start, c.n - 1))}）`;
     return line;
   }
 
@@ -756,8 +762,8 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       if (S.busy) return;
       btnText('.sheet .btn.primary', '保存中…');
       if (f.plan && !f.id) {
-        const n = Number(f.count);
-        if (amount < n) { renderEditor(); return toast('金額が回数より小さいです', true); }
+        const n = Number(f.count), pc = planCalc();
+        if (pc.err) { renderEditor(); return toast(pc.err.replace(/。.*$/, ''), true); }
         const okp = await act('addPlan', { item, count: n }, `${n}回に分けて入れました`);
         if (okp) closeModal(); else if (S.data && S.form) renderEditor();
         return;
