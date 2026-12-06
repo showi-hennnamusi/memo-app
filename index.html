@@ -150,6 +150,19 @@ body.busy #bar{opacity:1}
 .whoBtn{display:block;width:100%;margin:10px 0;padding:16px;border-radius:14px;border:0;font-size:18px;font-weight:700;color:#fff}
 .whoBtn.a{background:var(--a)} .whoBtn.b{background:var(--b)}
 
+/* 分割 */
+.planck{display:flex;align-items:flex-start;gap:10px;cursor:pointer}
+.planck input{width:20px;height:20px;margin-top:2px;accent-color:var(--a);flex:none}
+.planck span{font-weight:600;font-size:15px;color:var(--ink)}
+.planck small{display:block;font-weight:400;font-size:12px;color:var(--sub)}
+.plan{padding:10px 0;border-bottom:1px solid var(--line)}
+.plan:last-child{border-bottom:0;padding-bottom:0}
+.plan .sub{font-size:12.5px;color:var(--sub);margin-top:2px}
+.plan .sub b{color:var(--ink)}
+.plan-btns{display:flex;align-items:center;justify-content:space-between;margin-top:8px}
+.plan-btns .btn{padding:8px 12px;font-size:13.5px}
+.plan-btns .link{margin:0}
+
 /* タブ */
 .seg.tabs{margin:2px 0 12px}
 .seg.tabs button{padding:9px 4px}
@@ -394,6 +407,18 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       ${settleBox(c, d, N, isCur)}
     </section>`;
 
+    const plans = (d.plans || []).map((p, i) => [p, i]).filter(([p]) => p.left > 0);
+    if (plans.length) {
+      h += `<section class="card"><h2>分割中</h2>` + plans.map(([p, i]) => {
+        const sp = p.split === 'half' ? '半分ずつ' : esc(N[p.split]) + 'の分だけ';
+        return `<div class="plan"><div class="row"><b>${esc(p.name)}</b><span class="cv">${yen(p.amount)}</span></div>
+          <div class="sub">${esc(N[p.payer] || '?')}が払った ・ ${sp} ・ ${p.count}回（${monthLabel(p.start)}〜${monthLabel(p.last)}）</div>
+          <div class="sub">今月までに${p.done}回 ・ 残り <b>${p.left}回 ${yen(p.leftAmount)}</b></div>
+          <div class="plan-btns"><button class="btn ghost" onclick="A.payoff(${i})">残りをまとめて精算</button>
+          <button class="link" onclick="A.planDel(${i})">分割をやめる</button></div></div>`;
+      }).join('') + `</section>`;
+    }
+
     if (!d.applied && d.fixed.length && S.month <= d.cur) {
       h += `<button class="btn ghost wide" style="margin:0 0 12px;background:#fff" onclick="A.applyFixed()">この月に固定費（${d.fixed.length}件）を入れる</button>`;
     }
@@ -592,6 +617,22 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       <button class="btn primary" onclick="A.settle()">渡したら「精算済み」にする</button></div>`;
   }
 
+  const PLAN_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 20, 24, 30, 36];
+  /** 分割の内わけ（入力中に表示） */
+  function planPreview() {
+    const f = S.form, N = S.data.names, n = Number(f.count), a = toInt(f.amount);
+    if (!a) return '金額を入れると、毎月の金額が出ます。';
+    if (a < n) return '金額が回数より小さいです。';
+    const base = Math.floor(a / n), first = a - base * (n - 1);
+    const start = /^\d{4}-\d{2}/.test(f.date) ? f.date.slice(0, 7) : S.month;
+    const other = f.payer === 'a' ? 'b' : 'a';
+    let line = first === base ? `毎月 ${yen(base)} × ${n}回` : `1回目 ${yen(first)}、2回目から ${yen(base)} × ${n - 1}回`;
+    line += `（${monthLabel(start)}〜${monthLabel(shiftMonth(start, n - 1))}）`;
+    if (f.split === 'half') line += `<br>${esc(N[other])}が毎月 約${yen(base / 2)} を${esc(N[f.payer])}に払う形になります。`;
+    else if (f.split === other) line += `<br>${esc(N[other])}が毎月 ${yen(base)} を${esc(N[f.payer])}に払う形になります。`;
+    return line;
+  }
+
   function renderEditor() {
     const f = S.form, d = S.data, N = d.names;
     const splits = [['half', '半分ずつ'], ['a', N.a + 'の分だけ'], ['b', N.b + 'の分だけ']];
@@ -609,6 +650,11 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
         <div class="f"><span>分け方</span><div class="seg three">${splits.map(([k, l]) =>
           `<button class="${f.split === k ? 'on' : ''}" onclick="A.setR('split','${k}')">${esc(l)}</button>`).join('')}</div>
           <p class="hint">「〇〇の分だけ」は、相手の物を立て替えたときなどに使います（全額その人の負担になります）。</p></div>
+        ${f.id ? '' : `<div class="f"><label class="planck"><input type="checkbox" ${f.plan ? 'checked' : ''} onchange="A.setR('plan',this.checked)">
+          <span>分割にする<small>大きい買い物を、毎月の記録に分けて入れます</small></span></label>
+          ${f.plan ? `<div class="fx-r" style="margin-top:8px"><select onchange="A.setR('count',this.value)">${PLAN_COUNTS.map(n =>
+            `<option value="${n}" ${Number(f.count) === n ? 'selected' : ''}>${n}回</option>`).join('')}</select></div>
+          <p class="hint" id="plan-prev">${planPreview()}</p>` : ''}</div>`}
         <div class="actions">${f.id ? `<button class="btn danger" onclick="A.del()">削除</button>` : ''}
           <button class="btn primary" onclick="A.save()">保存</button></div>
       </div>`;
@@ -687,7 +733,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       S.form = {
         id: null, date: S.month === d.cur ? todayStr() : S.month + '-01',
         cat: d.categories.includes('日用品') ? '日用品' : d.categories[0],
-        memo: '', amount: '', payer: S.me, split: 'half'
+        memo: '', amount: '', payer: S.me, split: 'half', plan: false, count: 3
       };
       renderEditor();
       setTimeout(() => { const x = $('#f-amount'); if (x) x.focus(); }, 80);
@@ -697,7 +743,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       S.form = { id: e.id, date: e.date, cat: e.cat, memo: e.memo, amount: String(e.amount), payer: e.payer || S.me, split: e.split };
       renderEditor();
     },
-    set(k, v) { S.form[k] = v; },
+    set(k, v) { S.form[k] = v; const el = $('#plan-prev'); if (el) el.innerHTML = planPreview(); },
     setR(k, v) { S.form[k] = v; renderEditor(); },
     cat(i) { S.form.cat = S.data.categories[i]; renderEditor(); },
     close: closeModal,
@@ -709,6 +755,13 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       const other = f.date.slice(0, 7) !== S.month;
       if (S.busy) return;
       btnText('.sheet .btn.primary', '保存中…');
+      if (f.plan && !f.id) {
+        const n = Number(f.count);
+        if (amount < n) { renderEditor(); return toast('金額が回数より小さいです', true); }
+        const okp = await act('addPlan', { item, count: n }, `${n}回に分けて入れました`);
+        if (okp) closeModal(); else if (S.data && S.form) renderEditor();
+        return;
+      }
       const ok = await act(f.id ? 'update' : 'add', { item }, other ? monthLabel(f.date.slice(0, 7)) + 'に保存しました' : (f.id ? '直しました' : '追加しました'));
       if (ok) closeModal(); else if (S.data && S.form) renderEditor();
     },
@@ -751,6 +804,16 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       if (!ok && S.data) render();
     },
     tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
+    payoff(i) {
+      const p = S.data.plans[i]; if (!p) return;
+      if (!confirm(`「${p.name}」の残り${p.left}回分 ${yen(p.leftAmount)} を、${monthLabel(S.data.cur)}の記録にまとめます。\nよろしいですか？`)) return;
+      act('payoffPlan', { id: p.id }, '残りを今月にまとめました');
+    },
+    planDel(i) {
+      const p = S.data.plans[i]; if (!p) return;
+      if (!confirm(`「${p.name}」の分割をやめて、分割の記録（${p.rows}件）をすべて消します。\n元に戻せません。よろしいですか？`)) return;
+      act('deletePlan', { id: p.id }, '分割をやめました', '削除中…');
+    },
     shopAdd(ev) {
       ev.preventDefault();
       const el = $('#shop-in'), name = el.value.trim();
