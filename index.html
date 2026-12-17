@@ -197,6 +197,10 @@ body.busy #bar{opacity:1}
 .impbar .btn.primary{background:#fff;color:var(--ink)}
 .impbar .btn:disabled{opacity:.4}
 
+.ask{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
+.ask-bg{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.ask-card{position:relative;background:var(--card);border-radius:18px;padding:18px;max-width:360px;width:100%;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.ask-msg{margin:0 0 4px;white-space:pre-line;font-size:15px}
 #status{position:fixed;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 18px;border-radius:99px;font-size:13.5px;z-index:61;opacity:0;transition:opacity .15s;pointer-events:none;white-space:nowrap}
 #status.show{opacity:1}
 body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn{opacity:.55;pointer-events:none}
@@ -250,6 +254,26 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     clearTimeout(toast.t); toast.t = setTimeout(() => { t.className = ''; }, 2800);
   }
   /** 通信中の表示。label を出し、ボタンを押せなくする（読み込みは0.3秒以上かかったときだけ表示） */
+  /** 確認ダイアログ（ブラウザの confirm の代わり。アーティファクトでは confirm が使えないため） */
+  function ask(msg, okLabel) {
+    return new Promise(done => {
+      const box = document.createElement('div');
+      box.className = 'ask';
+      box.innerHTML = `<div class="ask-bg"></div><div class="ask-card" role="alertdialog" aria-modal="true">
+        <p class="ask-msg"></p><div class="actions"><button class="btn ghost" data-v="0">やめる</button>
+        <button class="btn primary" data-v="1"></button></div></div>`;
+      box.querySelector('.ask-msg').textContent = msg;
+      box.querySelector('[data-v="1"]').textContent = okLabel || 'OK';
+      const end = v => { box.remove(); done(v); };
+      box.addEventListener('click', ev => {
+        const b = ev.target.closest('[data-v]');
+        if (b) end(b.dataset.v === '1'); else if (ev.target.classList.contains('ask-bg')) end(false);
+      });
+      document.body.appendChild(box);
+      box.querySelector('[data-v="1"]').focus();
+    });
+  }
+
   function setBusy(b, label, delay) {
     document.body.classList.toggle('busy', b);
     const s = $('#status');
@@ -260,7 +284,9 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     } else s.classList.remove('show');
   }
   function btnText(sel, text) { const b = document.querySelector(sel); if (b) b.textContent = text; }
-  function hasConfig() { return typeof API_URL === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL.trim()); }
+  // Claudeのアーティファクト版では、Apps Scriptの代わりに LOCAL_API（スプレッドシートのコネクタ）を使う
+  const LOCAL = typeof window.LOCAL_API === 'function';
+  function hasConfig() { return LOCAL || typeof API_URL === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(API_URL.trim()); }
 
   /** 精算額の計算（サーバー側と同じ）。a が払った額 − a が負担する額 */
   function calc(list) {
@@ -279,6 +305,11 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
   /* ---------- 通信 ---------- */
   async function api(action, extra) {
     const body = Object.assign({ key: S.key, action, month: S.month, by: S.me }, extra || {});
+    if (LOCAL) {
+      const j = await window.LOCAL_API(body);
+      if (!j.ok) throw new Error(j.error || 'エラーが起きました');
+      return j.data !== undefined ? j.data : j;
+    }
     let res;
     try {
       res = await fetch(API_URL.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
@@ -707,7 +738,7 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
     h += `<section class="card"><h2>この端末</h2>
       <div class="row" style="align-items:center"><span>使っている人</span><span class="seg small">${['a', 'b'].map(k =>
         `<button class="${S.me === k ? 'on ' + k : ''}" onclick="A.setMe('${k}')">${esc(N[k])}</button>`).join('')}</span></div>
-      <button class="btn ghost wide" style="margin-top:14px" onclick="A.logout()">合言葉を消す（ログアウト）</button></section>
+      ${LOCAL ? '' : `<button class="btn ghost wide" style="margin-top:14px" onclick="A.logout()">合言葉を消す（ログアウト）</button>`}</section>
       <p class="foot">データはGoogleスプレッドシートに保存されています。</p>`;
     app.innerHTML = h;
   }
@@ -772,16 +803,16 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       if (ok) closeModal(); else if (S.data && S.form) renderEditor();
     },
     async del() {
-      if (S.busy || !confirm('この記録を削除しますか？')) return;
+      if (S.busy || !(await ask('この記録を削除しますか？', '削除する'))) return;
       btnText('.sheet .btn.danger', '削除中…');
       const ok = await act('delete', { id: S.form.id }, '削除しました', '削除中…');
       if (ok) closeModal(); else if (S.data && S.form) renderEditor();
     },
     settle() {
       const c = calc(S.data.expenses), N = S.data.names;
-      if (confirm(`${N[c.from]} → ${N[c.to]} ${yen(c.amount)} を渡しましたか？\n「精算済み」にします。`)) act('settle', {}, '精算済みにしました');
+      ask(`${N[c.from]} → ${N[c.to]} ${yen(c.amount)} を渡しましたか？\n「精算済み」にします。`, '精算済みにする').then(ok => { if (ok) act('settle', {}, '精算済みにしました'); });
     },
-    unsettle() { if (confirm('「精算済み」を取り消しますか？')) act('unsettle', {}, '取り消しました'); },
+    unsettle() { ask('「精算済み」を取り消しますか？', '取り消す').then(ok => { if (ok) act('unsettle', {}, '取り消しました'); }); },
     applyFixed() { act('applyFixed', {}, '固定費を入れました'); },
     settings() { S.view = 'settings'; S.fixedDraft = clone(S.data.fixed); S.budgetDraft = clone(S.data.budget || {}); render(); window.scrollTo(0, 0); },
     bset(i, v) { S.budgetDraft[S.data.categories[i]] = v; },
@@ -810,14 +841,14 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       if (!ok && S.data) render();
     },
     tab(t) { S.tab = t; render(); window.scrollTo(0, 0); },
-    payoff(i) {
+    async payoff(i) {
       const p = S.data.plans[i]; if (!p) return;
-      if (!confirm(`「${p.name}」の残り${p.left}回分 ${yen(p.leftAmount)} を、${monthLabel(S.data.cur)}の記録にまとめます。\nよろしいですか？`)) return;
+      if (!(await ask(`「${p.name}」の残り${p.left}回分 ${yen(p.leftAmount)} を、${monthLabel(S.data.cur)}の記録にまとめます。\nよろしいですか？`, 'まとめる'))) return;
       act('payoffPlan', { id: p.id }, '残りを今月にまとめました');
     },
-    planDel(i) {
+    async planDel(i) {
       const p = S.data.plans[i]; if (!p) return;
-      if (!confirm(`「${p.name}」の分割をやめて、分割の記録（${p.rows}件）をすべて消します。\n元に戻せません。よろしいですか？`)) return;
+      if (!(await ask(`「${p.name}」の分割をやめて、分割の記録（${p.rows}件）をすべて消します。\n元に戻せません。よろしいですか？`, '分割をやめる'))) return;
       act('deletePlan', { id: p.id }, '分割をやめました', '削除中…');
     },
     shopAdd(ev) {
@@ -840,8 +871,8 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       shopSend('shopClear', {});
     },
     impOpen() { S.view = 'import'; S.imp = null; render(); window.scrollTo(0, 0); },
-    impClose() {
-      if (S.imp && S.imp.rows.some(r => r.checked) && !confirm('選んだものは追加されていません。戻りますか？')) return;
+    async impClose() {
+      if (S.imp && S.imp.rows.some(r => r.checked) && !(await ask('選んだものは追加されていません。戻りますか？', '戻る'))) return;
       S.view = 'main'; S.imp = null; render();
     },
     async impFile(input) {
@@ -879,8 +910,8 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
       S.view = 'main'; S.imp = null; S.tab = 'kakei';
       S.month = months[months.length - 1]; deriveMonth(); render();
     },
-    logout() {
-      if (!confirm('この端末から合言葉を消しますか？')) return;
+    async logout() {
+      if (!(await ask('この端末から合言葉を消しますか？', '消す'))) return;
       S.key = null; S.data = null; S.view = 'main'; lsSet(LS.key, null);
       renderLogin();
     }
@@ -892,7 +923,8 @@ body.busy .sheet .btn,body.busy .fab,body.busy .settle .btn,body.busy .card .btn
   });
 
   /* ---------- 起動 ---------- */
-  if (!hasConfig()) renderConfig();
+  if (LOCAL) { S.key = 'local'; load(); }
+  else if (!hasConfig()) renderConfig();
   else if (!S.key) renderLogin();
   else load();
 })();
